@@ -161,7 +161,7 @@ export default function OpticsTheory({ lessonKey, highlighted, concept, adjustme
   return (
     <article id="teorie-optiky" className="lab-theory" aria-labelledby="theory-title" tabIndex={-1}>
       <h2 id="theory-title">{title}</h2>
-      <p className="theory-lead">{intro} <span>Zvýrazni pojem v nákresu.</span></p>
+      <p className="theory-lead">{intro} <span>Vyber pojem i v nákresu.</span></p>
       <div className="theory-terms" role="group" aria-label="Pojmy k nákresu">
         {concepts.map(([key]) => (
           <button key={key} type="button" id={`theory-concept-${key}`} data-concept={key} aria-pressed={highlighted === key}
@@ -172,7 +172,7 @@ export default function OpticsTheory({ lessonKey, highlighted, concept, adjustme
         {concept && <><strong>{concept.label}.</strong> {concept.definition}{adjustment && <span>{adjustment}</span>}</>}
       </p>
       <div className="theory-navigation">
-        <a className="theory-jump" href="#nakres-optiky">Přejít k nákresu <span aria-hidden="true">↓</span></a>
+        <a className="theory-jump" href="#nakres-optiky" hidden={Boolean(concept)}>Přejít k nákresu <span aria-hidden="true">↓</span></a>
         <details className="theory-details" key={lessonKey}>
           <summary>Další výklad a pokusy</summary>
           <p className="theory-summary">{summary}</p>

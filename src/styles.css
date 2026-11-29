@@ -185,17 +185,50 @@ button { cursor: pointer; }
 .periscope-body { fill: #1e4654bd; stroke: #5d8793; stroke-width: 1.8; stroke-dasharray: 6 5; }
 
 .instrument-highlight {
-  margin: 0;
-  padding: .65rem 1.25rem;
-  border-top: 1px solid #443e54;
+  position: fixed;
+  z-index: 3;
+  right: max(.5rem, env(safe-area-inset-right));
+  bottom: max(.5rem, env(safe-area-inset-bottom));
+  left: max(.5rem, env(safe-area-inset-left));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .1rem .75rem;
+  max-width: 54rem;
+  margin-inline: auto;
+  padding: .25rem .55rem .25rem .8rem;
+  border: 1px solid #695575;
+  border-radius: 12px;
   background: #242b42;
   color: #f0e8f2;
-  font-size: .88rem;
-  line-height: 1.45;
+  box-shadow: 0 6px 24px #10233142;
 }
 
+.instrument-highlight p { flex: 1 1 20rem; margin: .25rem 0; font-size: .88rem; line-height: 1.42; }
 .instrument-highlight strong { color: #f3a9ed; }
-.instrument-highlight span, .theory-feedback span { display: block; }
+.instrument-highlight p span, .theory-feedback span { display: block; }
+.instrument-highlight p span { color: #e0c9df; }
+
+.instrument-highlight-actions { display: flex; flex-wrap: wrap; gap: .15rem; margin-left: auto; }
+
+.instrument-highlight-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .28rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .45rem;
+  border: none;
+  border-radius: 8px;
+  color: #f0e8f2;
+  background: transparent;
+  font-size: .83rem;
+  font-weight: 680;
+}
+
+.instrument-highlight-actions button:hover { background: #3c3954; }
+.instrument-highlight-actions button:focus-visible { outline-color: #f3a9ed; outline-offset: -2px; }
 
 .diagram-legend {
   display: flex;
@@ -351,6 +384,7 @@ button { cursor: pointer; }
   background: #f1f6ee;
   font-size: .89rem;
   font-weight: 660;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .theory-terms button:hover { background: #e0efe4; border-color: #659688; }
@@ -360,6 +394,7 @@ button { cursor: pointer; }
 .theory-feedback span { color: #644d61; }
 
 .theory-details summary { width: fit-content; min-height: 44px; margin-left: 9rem; padding: .64rem 0; color: var(--teal); cursor: pointer; font-size: .9rem; font-weight: 700; }
+.theory-jump[hidden] + .theory-details summary { margin-left: 0; }
 .theory-details summary:hover { text-decoration: underline; text-underline-offset: .2em; }
 .theory-details[open] { padding-bottom: .7rem; }
 .theory-summary { max-width: 78ch; margin: .3rem 0 .85rem; color: var(--muted); }
@@ -399,7 +434,7 @@ button { cursor: pointer; }
 
 .theory-actions button:hover { border-color: #4d907b; background: #dbeee2; }
 
-.lab-next { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.lab-next { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 28px; padding-top: 16px; padding-bottom: var(--concept-card-height, 0px); border-top: 1px solid var(--line); }
 .lab-next p { margin: 0; color: var(--muted); font-size: .9rem; }
 .lab-next button { display: inline-flex; align-items: center; gap: .53rem; min-height: 44px; padding: .45rem .75rem; border: 1px solid #94b8a8; border-radius: 8px; color: var(--teal); background: #e8f0e6; font-size: .9rem; font-weight: 700; }
 .lab-next button:hover { border-color: #4d907b; background: #dbeee2; }
@@ -425,7 +460,7 @@ button { cursor: pointer; }
   .topic-button svg { width: 21px; height: 21px; }
   .lab-columns { gap: 10px; }
   .instrument-header { min-height: 49px; padding: .14rem .72rem; }
-  .diagram-legend, .instrument-result, .instrument-highlight { padding-inline: .72rem; }
+  .diagram-legend, .instrument-result { padding-inline: .72rem; }
   .diagram-legend { gap: .28rem .75rem; }
   .lab-controls { padding: 1rem; }
   .plot-label, .plot-message { font-size: 22px; }

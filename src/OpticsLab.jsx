@@ -233,7 +233,36 @@ function revealDiagram(instrument) {
   instrument?.focus({ preventScroll: true })
 }
 
-function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt, highlight }) {
+function viewportBottom(bounds, card) {
+  const cardBounds = card?.getBoundingClientRect()
+  if (cardBounds && bounds.left < cardBounds.right && bounds.right > cardBounds.left) return cardBounds.top
+  return window.innerHeight
+}
+
+function fullyVisible(element, card) {
+  if (!element) return false
+  const bounds = element.getBoundingClientRect()
+  return (bounds.width > 0 || bounds.height > 0) && bounds.top >= 0 && bounds.bottom <= viewportBottom(bounds, card)
+}
+
+function keepInView(element, card, previousTop) {
+  if (!element) return
+
+  const bounds = element.getBoundingClientRect()
+  const gutter = 8
+  const bottom = viewportBottom(bounds, card) - gutter
+  if (bottom <= gutter) return
+
+  // If the geometry cannot fit, keep its midpoint in view.
+  const inset = bounds.height > bottom - gutter ? bounds.height / 2 : 0
+  const height = inset ? 0 : bounds.height
+  const desiredTop = (previousTop ?? bounds.top) + inset
+  const visibleTop = Math.max(gutter, Math.min(desiredTop, bottom - height))
+  const scroll = bounds.top + inset - visibleTop
+  if (Math.abs(scroll) > 1) window.scrollBy(0, scroll)
+}
+
+function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt, highlight }, onConceptSelect) {
   if (topic === 'refraction') {
     const input = MEDIA[from]
     const output = MEDIA[to]
@@ -244,7 +273,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
       name: 'Lom světla na rozhraní',
       status,
       criticalAngle: result.criticalAngle,
-      diagram: <RefractionDiagram angle={angle} input={input} output={output} result={result} highlight={highlight} label={`${input.label} → ${output.label}, úhel dopadu ${deg(angle)}. ${status.title}. ${status.facts.join('. ')}.`} />,
+      diagram: <RefractionDiagram angle={angle} input={input} output={output} result={result} highlight={highlight} onConceptSelect={onConceptSelect} label={`${input.label} → ${output.label}, úhel dopadu ${deg(angle)}. ${status.title}. ${status.facts.join('. ')}.`} />,
       legend: [['mint', 'dopadající paprsek'], ['yellow', result.kind === 'total-reflection' ? 'odražený paprsek' : 'lomený paprsek']],
       note: 'Úhly měříme od kolmice k rozhraní. Pokud část světla projde rozhraním, nákres sleduje lomený paprsek. Při přechodu do prostředí s menším indexem lomu nastane nad mezním úhlem úplný odraz.',
     }
@@ -260,7 +289,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
     return {
       name: 'Periskop ponorky',
       status,
-      diagram: <PeriscopeDiagram tilt={tilt} result={result} highlight={highlight} label={`${status.title}. Paprsek od lodi se odrazí ve dvou zrcadlech. ${status.facts.join('. ')}.`} />,
+      diagram: <PeriscopeDiagram tilt={tilt} result={result} highlight={highlight} onConceptSelect={onConceptSelect} label={`${status.title}. Paprsek od lodi se odrazí ve dvou zrcadlech. ${status.facts.join('. ')}.`} />,
       legend: [['mint', 'paprsek od lodi'], ['yellow', 'paprsek po druhém odrazu']],
       note: 'Dvě rovnoběžná zrcadla pod úhlem 45° svedou světlo od lodi dolů a pak vodorovně do oka.',
     }
@@ -277,7 +306,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
     return {
       name: device.name,
       status,
-      diagram: <PlaneDiagram distance={distance} result={result} highlight={highlight} label={`${device.intro} ${status.title} je ${status.facts.join(', ')}.`} />,
+      diagram: <PlaneDiagram distance={distance} result={result} highlight={highlight} onConceptSelect={onConceptSelect} label={`${device.intro} ${status.title} je ${status.facts.join(', ')}.`} />,
       legend: [['mint', 'paprsek do oka'], ['yellow', 'druhý paprsek'], ['dash', 'prodloužení paprsku']],
       note: `Úhel dopadu i odrazu paprsku do oka je ${deg(result.angle)}. Oba úhly měříme od kolmice k zrcadlu. Zdánlivý obraz leží stejně daleko za zrcadlem, jako leží předmět před ním.`,
     }
@@ -295,7 +324,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
   return {
     name: device.name,
     status,
-    diagram: <FocalDiagram type={type} distance={distance} focalLength={focalLength} result={result} highlight={highlight} label={`${device.intro} ${status.title}. ${status.facts.join(', ')}.`} />,
+    diagram: <FocalDiagram type={type} distance={distance} focalLength={focalLength} result={result} highlight={highlight} onConceptSelect={onConceptSelect} label={`${device.intro} ${status.title}. ${status.facts.join(', ')}.`} />,
     legend,
     note: topic === 'mirror' ? 'F je ohnisko, V vrchol zrcadla. Střed křivosti S leží od vrcholu dvakrát dál než F.' : 'F značí ohnisko. Značka 2F leží ve dvojnásobné ohniskové vzdálenosti.',
     position: objectPosition(type, distance),
@@ -318,26 +347,67 @@ export default function OpticsLab({ onPractice }) {
     adjustment: '',
   })
   const instrument = useRef(null)
+  const selectionCard = useRef(null)
+  const labEnd = useRef(null)
+  const activeDiagramTarget = useRef(null)
+  const pendingReveal = useRef(null)
   const { topic, lens, mirror, angle, from, to, tilt, highlight, adjustment } = settings
   const lessonKey = getLessonKey(settings)
   const concept = getConceptDefinition(lessonKey, highlight)
-  const experiment = getExperiment(settings)
+  const hasConcept = Boolean(concept)
+  const experiment = getExperiment(settings, selectConcept)
   const distanceKey = topic === 'lens' ? 'lensDistance' : 'mirrorDistance'
 
   useLayoutEffect(() => {
-    if (!highlight) return
+    if (!hasConcept) return
 
-    const plot = instrument.current.querySelector('.diagram')
-    const { top, bottom } = plot.getBoundingClientRect()
-    if (top >= 0 && bottom <= window.innerHeight) return
-
-    revealDiagram(instrument.current)
-    const target = plot.querySelector('[data-highlight-target]')
-    const targetBounds = target?.getBoundingClientRect()
-    if (targetBounds && (targetBounds.top < 0 || targetBounds.bottom > window.innerHeight)) {
-      target.scrollIntoView({ block: 'center' })
+    const card = selectionCard.current
+    const end = labEnd.current
+    const reserveSpace = () => end.style.setProperty('--concept-card-height', `${card.getBoundingClientRect().height}px`)
+    reserveSpace()
+    const observer = new ResizeObserver(reserveSpace)
+    observer.observe(card)
+    return () => {
+      observer.disconnect()
+      end.style.removeProperty('--concept-card-height')
     }
-  }, [highlight])
+  }, [hasConcept])
+
+  useLayoutEffect(() => {
+    const reveal = pendingReveal.current
+    if (!reveal) return
+    pendingReveal.current = null
+
+    const card = selectionCard.current
+    if (reveal.source) {
+      if (reveal.source.isConnected) {
+        keepInView(reveal.source, card, reveal.previousTop)
+        if (reveal.restoreFocus) reveal.source.focus({ preventScroll: true })
+      }
+      return
+    }
+    if (reveal.dismissed) {
+      focusVisibleLabControl()
+      return
+    }
+
+    const target = diagramTarget()
+    const geometry = instrument.current.querySelector('[data-highlight-target]') ?? target
+    keepInView(geometry, card)
+    if (reveal.theoryButton === document.activeElement && !fullyVisible(reveal.theoryButton, card)) {
+      target?.focus({ preventScroll: true })
+    }
+  })
+
+  function theoryButton(key = highlight) {
+    return document.getElementById(`theory-concept-${key}`)
+  }
+
+  function diagramTarget() {
+    const target = activeDiagramTarget.current
+    if (target?.dataset.diagramConcept === highlight && instrument.current.contains(target)) return target
+    return instrument.current.querySelector(`[data-diagram-concept="${highlight}"]`)
+  }
 
   function updateSettings(changes) {
     setSettings((current) => {
@@ -349,13 +419,58 @@ export default function OpticsLab({ onPractice }) {
     })
   }
 
-  function selectConcept(key) {
+  function selectConcept(key, source) {
+    activeDiagramTarget.current = source ?? null
+    pendingReveal.current = source
+      ? { source, previousTop: source.getBoundingClientRect().top }
+      : key === highlight ? null : { theoryButton: theoryButton(key) }
+
     setSettings((current) => {
+      if (source) return { ...current, highlight: key, adjustment: current.highlight === key ? current.adjustment : '' }
       if (current.highlight === key) return { ...current, highlight: null, adjustment: '' }
 
       const preset = getConceptPreset(current, key)
       return { ...current, ...preset?.changes, highlight: key, adjustment: preset?.message ?? '' }
     })
+  }
+
+  function showInTheory() {
+    const target = theoryButton()
+    keepInView(target, selectionCard.current)
+    target?.focus({ preventScroll: true })
+  }
+
+  function showInPlot() {
+    const target = diagramTarget()
+    keepInView(target, selectionCard.current)
+    target?.focus({ preventScroll: true })
+  }
+
+  function focusVisibleLabControl() {
+    const end = labEnd.current
+    if (fullyVisible(end.querySelector('button'))) {
+      end.focus({ preventScroll: true })
+      return
+    }
+
+    const workspace = instrument.current.closest('.lab-workspace')
+    const controls = workspace.querySelectorAll('button, a, select, input, summary, [data-diagram-concept]')
+    const control = Array.from(controls).find((element) => fullyVisible(element))
+    const fallback = control ?? Array.from(workspace.querySelectorAll('[tabindex="-1"]')).find((element) => {
+      const { top, bottom } = element.getBoundingClientRect()
+      return bottom > 0 && top < window.innerHeight
+    }) ?? document.getElementById('lab-title')
+    fallback?.focus({ preventScroll: true })
+  }
+
+  function dismissConcept() {
+    const card = selectionCard.current
+    const target = [diagramTarget(), theoryButton()].find((element) => fullyVisible(element, card))
+    pendingReveal.current = target
+      ? { source: target, previousTop: target.getBoundingClientRect().top, restoreFocus: true }
+      : { dismissed: true }
+    activeDiagramTarget.current = null
+    setSettings((current) => ({ ...current, highlight: null, adjustment: '' }))
   }
 
   function tryTheoryExample(example) {
@@ -378,7 +493,7 @@ export default function OpticsLab({ onPractice }) {
     <>
       <section className="hero" aria-labelledby="lab-title">
         <p className="hero-kicker">Optická laboratoř</p>
-        <h1 id="lab-title">Světlo v pohybu<span>.</span></h1>
+        <h1 id="lab-title" tabIndex={-1}>Světlo v pohybu<span>.</span></h1>
         <p>Pohni předmětem nebo změň úhel paprsku. Sleduj, kde vznikne obraz a kudy světlo pokračuje.</p>
       </section>
 
@@ -395,20 +510,30 @@ export default function OpticsLab({ onPractice }) {
             aria-describedby={concept ? 'instrument-concept' : undefined} tabIndex={-1} ref={instrument}>
             <div className="instrument-header">
               <h2 id="instrument-title">{experiment.name}</h2>
-              <a className="instrument-return" href={highlight ? `#theory-concept-${highlight}` : '#teorie-optiky'}>Zpět k výkladu <span aria-hidden="true">↑</span></a>
+              <a className="instrument-return" href="#teorie-optiky" hidden={hasConcept}>Zpět k výkladu <span aria-hidden="true">↑</span></a>
             </div>
             {experiment.diagram}
-            {concept && (
-              <p className="instrument-highlight" id="instrument-concept">
-                <strong>{concept.label}.</strong> {concept.definition}{adjustment && <span>{adjustment}</span>}
-              </p>
-            )}
             <Legend items={experiment.legend} />
             <div className="instrument-result" aria-live="polite" aria-atomic="true">
               <strong>{experiment.status.title}</strong>
               <span>{experiment.status.facts.join(' · ')}</span>
             </div>
           </div>
+
+          {concept && (
+            <aside className="instrument-highlight" id="vybrany-pojem" ref={selectionCard} aria-label="Vybraný pojem">
+              <p id="instrument-concept"><strong>{concept.label}.</strong> {concept.definition}{adjustment && <span>{adjustment}</span>}</p>
+              <div className="instrument-highlight-actions">
+                <button id="concept-show-theory" type="button" aria-label="Zobrazit ve výkladu" onClick={showInTheory}>Výklad <span aria-hidden="true">↑</span></button>
+                <button id="concept-show-plot" type="button" aria-label="Zobrazit v nákresu" onClick={showInPlot}>Nákres <span aria-hidden="true">↓</span></button>
+                <button id="concept-dismiss" type="button" aria-label="Zrušit výběr" title="Zrušit výběr" onClick={dismissConcept}>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="m4 4 8 8m0-8-8 8" />
+                  </svg>
+                </button>
+              </div>
+            </aside>
+          )}
 
           <section className="lab-controls" aria-labelledby="lab-controls-title">
             <h2 className="lab-control-heading" id="lab-controls-title">Nastavení</h2>
@@ -432,8 +557,8 @@ export default function OpticsLab({ onPractice }) {
         </div>
       </section>
 
-      <div className="lab-next">
-        <p>Už umíš předpovědět, co paprsky udělají?</p>
+      <div className="lab-next" ref={labEnd} role="group" aria-labelledby="lab-next-prompt" tabIndex={-1}>
+        <p id="lab-next-prompt">Už umíš předpovědět, co paprsky udělají?</p>
         <button type="button" onClick={onPractice}>Procvičovat bez počítání<LabIcon type="arrow" size={18} /></button>
       </div>
     </>

@@ -10,6 +10,7 @@ const SCALE = 3.7
 const FRAME = { left: 17, right: 639, top: 34, bottom: 322 }
 const COLORS = { mint: '#79e4cb', yellow: '#ffc879', blue: '#aabaff', image: '#ffab9a' }
 const RAY_COLORS = { parallel: COLORS.mint, focus: COLORS.yellow, center: COLORS.blue }
+const AXIS_PATH = `M${FRAME.left} ${Y}H${FRAME.right}`
 const point = (x, y) => [X + x * SCALE, Y - y * SCALE]
 const angleRadians = (angle) => angle * Math.PI / 180
 
@@ -23,26 +24,89 @@ export function imageFits(result, reflected) {
   return x >= 45 && x <= WIDTH - 45 && y >= 47 && y <= HEIGHT - 48
 }
 
-function Plot({ label, children }) {
+function Plot({ label, children, targets }) {
   const id = useId()
 
   return (
-    <svg className="diagram" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
-      <defs>
-        <pattern id={`${id}-small`} width="16" height="16" patternUnits="userSpaceOnUse">
-          <path d="M16 0H0V16" fill="none" stroke="#1d3546" strokeWidth="1" />
-        </pattern>
-        <pattern id={`${id}-grid`} x={8} y={4} width="64" height="64" patternUnits="userSpaceOnUse">
-          <rect width="64" height="64" fill={`url(#${id}-small)`} />
-          <path d="M64 0H0V64" fill="none" stroke="#294558" strokeWidth="1" />
-        </pattern>
-        <clipPath id={`${id}-clip`}>
-          <rect x={FRAME.left} y={FRAME.top} width={FRAME.right - FRAME.left} height={FRAME.bottom - FRAME.top} />
-        </clipPath>
-      </defs>
-      <rect width={WIDTH} height={HEIGHT} fill={`url(#${id}-grid)`} />
-      {children(`${id}-clip`)}
-    </svg>
+    <>
+      {targets && <p className="diagram-instruction">Vyber prvek v nákresu a zobrazí se jeho vysvětlení.</p>}
+      <svg className={targets ? 'diagram diagram-interactive' : 'diagram'} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role={targets ? 'group' : 'img'} aria-label={label}>
+        <defs>
+          <pattern id={`${id}-small`} width="16" height="16" patternUnits="userSpaceOnUse">
+            <path d="M16 0H0V16" fill="none" stroke="#1d3546" strokeWidth="1" />
+          </pattern>
+          <pattern id={`${id}-grid`} x={8} y={4} width="64" height="64" patternUnits="userSpaceOnUse">
+            <rect width="64" height="64" fill={`url(#${id}-small)`} />
+            <path d="M64 0H0V64" fill="none" stroke="#294558" strokeWidth="1" />
+          </pattern>
+          <clipPath id={`${id}-clip`}>
+            <rect x={FRAME.left} y={FRAME.top} width={FRAME.right - FRAME.left} height={FRAME.bottom - FRAME.top} />
+          </clipPath>
+        </defs>
+        <g aria-hidden={targets ? true : undefined}>
+          <rect width={WIDTH} height={HEIGHT} fill={`url(#${id}-grid)`} />
+          {children(`${id}-clip`)}
+        </g>
+        {targets}
+      </svg>
+    </>
+  )
+}
+
+function ConceptTarget({ concept, label, highlight, onSelect, children }) {
+  const activate = (event) => onSelect(concept, event.currentTarget)
+
+  return (
+    <g className="diagram-concept" role="button" tabIndex={0} aria-label={label} aria-pressed={highlight === concept}
+      data-diagram-concept={concept} onClick={activate}
+      onKeyDown={(event) => {
+        if (event.key === ' ') event.preventDefault()
+        if (event.key === 'Enter' && !event.repeat) activate(event)
+      }}
+      onKeyUp={(event) => { if (event.key === ' ') activate(event) }}>
+      {children}
+    </g>
+  )
+}
+
+function HitPath({ d, kind = 'line', transform }) {
+  return <path className={`diagram-hit-${kind}`} d={d} data-concept-hit={kind} transform={transform} vectorEffect="non-scaling-stroke" />
+}
+
+function HitDivider({ id, origin, angle, keepBelow = false }) {
+  const [x, y] = origin
+  // Keep the small shared origin with the front target, then divide the overlap at the angle bisector.
+  const start = x + 5
+  const slope = Math.tan(angleRadians(angle))
+  const atStart = y + (start - x) * slope
+  const atRight = y + (WIDTH - x) * slope
+  const outerEdge = keepBelow ? Math.max(HEIGHT, atRight) : Math.min(0, atRight)
+  const innerEdge = keepBelow ? 0 : HEIGHT
+
+  return (
+    <defs>
+      <clipPath id={id}>
+        <path d={`M0 ${outerEdge}H${WIDTH}V${atRight}L${start} ${atStart}V${innerEdge}H0Z`} />
+      </clipPath>
+    </defs>
+  )
+}
+
+function HitLabel({ x, y, width, height = 22 }) {
+  return <rect className="diagram-hit-label" x={x} y={y} width={width} height={height} rx="4" data-concept-hit="label" />
+}
+
+function ImageTarget({ tip, virtual, labelSide = 0, highlight, onSelect }) {
+  const [x, y] = tip
+  const labelX = x + (labelSide > 0 ? 4 : labelSide < 0 ? -70 : -33)
+
+  return (
+    <ConceptTarget concept={virtual ? 'virtual-image' : 'real-image'} label={virtual ? 'Zdánlivý obraz' : 'Skutečný obraz'}
+      highlight={highlight} onSelect={onSelect}>
+      <HitPath d={`M${x} ${Y}V${y}`} />
+      <HitLabel x={labelX} y={y > Y ? y + 9 : y - 34} width={66} height={27} />
+    </ConceptTarget>
   )
 }
 
@@ -66,7 +130,7 @@ function Ray({ from, to, color = COLORS.mint, dashed = false, arrow = true, widt
 function Axis({ highlight }) {
   return (
     <g className="plot-axis" data-highlight-target={highlight}>
-      <path d={`M17 ${Y}H639`} />
+      <path d={AXIS_PATH} />
       <text x={632} y={Y + 20} textAnchor="end">optická osa</text>
     </g>
   )
@@ -146,7 +210,7 @@ function visibleRayEnd([x, y], directionX, slope) {
   return [x + run * directionX, y + run * directionY]
 }
 
-export function FocalDiagram({ type, distance, focalLength, result, label, highlight }) {
+export function FocalDiagram({ type, distance, focalLength, result, label, highlight, onConceptSelect }) {
   const reflected = type === 'concave' || type === 'convex'
   const direction = reflected ? -1 : 1
   const objectTip = point(-distance, OBJECT_HEIGHT)
@@ -154,13 +218,38 @@ export function FocalDiagram({ type, distance, focalLength, result, label, highl
   const visibleImage = result.kind !== 'infinity' && imageFits(result, reflected)
   const rays = principalRays(distance, focalLength).filter((ray) => Math.abs(ray.height) <= APERTURE_HEIGHT)
   const focus = Math.abs(focalLength)
-  const focusHighlight = highlight === 'focus' ? highlight : undefined
   const imageHighlight = highlight === `${result.kind}-image` ? highlight : undefined
   const objectLabelSide = visibleImage && result.height > 0 && Math.abs(imageTip[0] - objectTip[0]) < 83
     ? Math.sign(objectTip[0] - imageTip[0]) : 0
+  const markers = reflected ? [
+    { x: point(-focalLength, 0)[0], label: 'F', concept: 'focus', name: 'Ohnisko F' },
+    { x: point(-2 * focalLength, 0)[0], label: 'S', concept: 'center-curvature', name: 'Střed křivosti S' },
+    { x: X, label: 'V', concept: 'vertex', name: 'Vrchol V' },
+  ] : [
+    { x: point(-focus, 0)[0], label: 'F', concept: 'focus', name: 'Přední ohnisko F' },
+    { x: point(focus, 0)[0], label: 'F', concept: 'focus', name: 'Zadní ohnisko F' },
+    { x: point(-2 * focus, 0)[0], label: '2F' },
+    { x: point(2 * focus, 0)[0], label: '2F' },
+  ]
+  const targets = onConceptSelect && (
+    <>
+      <ConceptTarget concept="axis" label="Optická osa" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={AXIS_PATH} />
+        <HitLabel x={523} y={Y + 5} width={113} />
+      </ConceptTarget>
+      {visibleImage && <ImageTarget tip={imageTip} virtual={result.kind === 'virtual'} labelSide={-objectLabelSide}
+        highlight={highlight} onSelect={onConceptSelect} />}
+      {markers.filter(({ concept }) => concept).map(({ x, concept, name }) => (
+        <ConceptTarget key={name} concept={concept} label={name} highlight={highlight} onSelect={onConceptSelect}>
+          <circle className="diagram-hit-point" cx={x} cy={Y} r="8" data-concept-hit="point" vectorEffect="non-scaling-stroke" />
+          <HitLabel x={x - 13} y={Y + 8} width={26} height={22} />
+        </ConceptTarget>
+      ))}
+    </>
+  )
 
   return (
-    <Plot label={label}>
+    <Plot label={label} targets={targets}>
       {(clip) => (
         <>
           <Axis highlight={highlight === 'axis' ? highlight : undefined} />
@@ -183,20 +272,9 @@ export function FocalDiagram({ type, distance, focalLength, result, label, highl
               )
             })}
           </g>
-          {reflected ? (
-            <>
-              <Marker x={point(-focalLength, 0)[0]} label="F" highlight={focusHighlight} />
-              <Marker x={point(-2 * focalLength, 0)[0]} label="S" highlight={highlight === 'center-curvature' ? highlight : undefined} />
-              <Marker x={X} label="V" highlight={highlight === 'vertex' ? highlight : undefined} />
-            </>
-          ) : (
-            <>
-              <Marker x={point(-focus, 0)[0]} label="F" highlight={focusHighlight} />
-              <Marker x={point(focus, 0)[0]} label="F" highlight={focusHighlight} />
-              <Marker x={point(-2 * focus, 0)[0]} label="2F" />
-              <Marker x={point(2 * focus, 0)[0]} label="2F" />
-            </>
-          )}
+          {markers.map(({ x, label: markerLabel, concept }) => (
+            <Marker key={x} x={x} label={markerLabel} highlight={highlight === concept ? highlight : undefined} />
+          ))}
           <ArrowObject x={objectTip[0]} y={objectTip[1]} label="Předmět" labelSide={objectLabelSide} />
           {visibleImage && (
             <ArrowObject x={imageTip[0]} y={imageTip[1]} label="Obraz" image virtual={result.kind === 'virtual'}
@@ -219,7 +297,7 @@ function Eye({ x, y, seen = true }) {
   )
 }
 
-export function PlaneDiagram({ distance, result, label, highlight }) {
+export function PlaneDiagram({ distance, result, label, highlight, onConceptSelect }) {
   const objectHeight = OBJECT_HEIGHT
   const objectTip = point(-distance, objectHeight)
   const imageTip = point(result.imageDistance, result.imageHeight)
@@ -234,14 +312,26 @@ export function PlaneDiagram({ distance, result, label, highlight }) {
   const angleX = X - arcRadius * Math.cos(angle)
   const angleY = arcRadius * Math.sin(angle)
   const reflectedArc = `${X - arcRadius} ${hit[1]}A${arcRadius} ${arcRadius} 0 0 0 ${angleX} ${hit[1] + angleY}`
+  const normalPath = `M${X - 58} ${hit[1]}h112`
+  const targets = onConceptSelect && (
+    <>
+      <ConceptTarget concept="normal" label="Kolmice" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={normalPath} />
+      </ConceptTarget>
+      <ConceptTarget concept="reflection-angle" label="Úhel odrazu" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={`M${reflectedArc}`} kind="arc" />
+      </ConceptTarget>
+      <ImageTarget tip={imageTip} virtual highlight={highlight} onSelect={onConceptSelect} />
+    </>
+  )
 
   return (
-    <Plot label={label}>
+    <Plot label={label} targets={targets}>
       {(clip) => (
         <>
           <Axis />
           <Optic type="plane" />
-          <path className="plot-normal" d={`M${X - 58} ${hit[1]}h112`} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
+          <path className="plot-normal" d={normalPath} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
           {highlight === 'reflection-angle' && <HighlightAngle origin={hit} arcSegment={reflectedArc} highlight={highlight} />}
           <g clipPath={`url(#${clip})`}>
             <Ray from={objectTip} to={hit} />
@@ -262,7 +352,8 @@ export function PlaneDiagram({ distance, result, label, highlight }) {
   )
 }
 
-export function RefractionDiagram({ angle, input, output, result, label, highlight }) {
+export function RefractionDiagram({ angle, input, output, result, label, highlight, onConceptSelect }) {
+  const reflectedHitClip = useId()
   const origin = [X, Y]
   const incidence = angleRadians(angle)
   const incoming = [X - 144 * Math.sin(incidence), Y - 144 * Math.cos(incidence)]
@@ -275,18 +366,57 @@ export function RefractionDiagram({ angle, input, output, result, label, highlig
   const outgoingArc = [X + outgoingRadius * Math.sin(outgoingAngle), Y + outgoingRadius * Math.cos(outgoingAngle) * (reflected ? -1 : 1)]
   const incidentArcSegment = `${X} ${Y - radius}A${radius} ${radius} 0 0 0 ${incidentArc.join(' ')}`
   const outgoingArcSegment = `${X} ${Y + (reflected ? -outgoingRadius : outgoingRadius)}A${outgoingRadius} ${outgoingRadius} 0 0 ${reflected ? 1 : 0} ${outgoingArc.join(' ')}`
-  const criticalHighlight = highlight === 'critical-angle' && result.kind === 'critical'
-  const refractionHighlight = highlight === 'refraction-angle' && !reflected && outgoingAngle > 0
+  const critical = result.kind === 'critical'
+  const transmittedAngle = !reflected && outgoingAngle > 0
+  const criticalHighlight = highlight === 'critical-angle' && critical
+  const refractionHighlight = highlight === 'refraction-angle' && transmittedAngle
   const rayHighlight = highlight === 'total-reflection' && reflected
   const outgoingLabelX = X + (outgoingRadius + 15) * Math.sin(outgoingAngle / 2) + 3
+  const showBeta = refractionHighlight || (onConceptSelect && transmittedAngle)
+  const betaX = showBeta ? Math.max(X + 16, outgoingLabelX) : outgoingLabelX
+  const outgoingLabelY = Y + (outgoingRadius + 15) * Math.cos(outgoingAngle / 2) * (reflected ? -1 : 1)
+  const alpha = [X - 67 * Math.sin(incidence / 2), Y - 67 * Math.cos(incidence / 2)]
+  const normalPath = `M${X} 30V328`
+  const targets = onConceptSelect && (
+    <>
+      <ConceptTarget concept="boundary" label="Rozhraní" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={AXIS_PATH} />
+        <HitLabel x={531} y={Y - 34} width={100} height={26} />
+      </ConceptTarget>
+      <ConceptTarget concept="normal" label="Kolmice" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={normalPath} />
+        <HitLabel x={X + 11} y={27} width={92} height={26} />
+      </ConceptTarget>
+      {critical && (
+        <ConceptTarget concept="critical-angle" label="Mezní úhel α" highlight={highlight} onSelect={onConceptSelect}>
+          <HitPath d={`M${incidentArcSegment}`} kind="arc" />
+          <HitLabel x={alpha[0] - 18} y={alpha[1] - 19} width={22} />
+        </ConceptTarget>
+      )}
+      {transmittedAngle && (
+        <ConceptTarget concept="refraction-angle" label="Úhel lomu β" highlight={highlight} onSelect={onConceptSelect}>
+          <HitPath d={`M${outgoingArcSegment}`} kind="arc" />
+          <HitLabel x={betaX - 4} y={outgoingLabelY - 19} width={22} />
+        </ConceptTarget>
+      )}
+      {reflected && (
+        <ConceptTarget concept="total-reflection" label="Úplný odraz" highlight={highlight} onSelect={onConceptSelect}>
+          <HitDivider id={reflectedHitClip} origin={origin} angle={(result.reflectedAngle - 90) / 2} />
+          <g clipPath={`url(#${reflectedHitClip})`}>
+            <HitPath d={`M${origin.join(' ')}L${outgoing.join(' ')}`} />
+          </g>
+        </ConceptTarget>
+      )}
+    </>
+  )
 
   return (
-    <Plot label={label}>
+    <Plot label={label} targets={targets}>
       {() => (
         <>
           <rect x="0" y={Y} width={WIDTH} height={HEIGHT - Y} fill="#38666e" opacity=".23" />
-          <path className="plot-boundary" d={`M17 ${Y}H639`} data-highlight-target={highlight === 'boundary' ? highlight : undefined} />
-          <path className="plot-normal" d={`M${X} 30V328`} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
+          <path className="plot-boundary" d={AXIS_PATH} data-highlight-target={highlight === 'boundary' ? highlight : undefined} />
+          <path className="plot-normal" d={normalPath} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
           <text className="plot-label" x={X + 13} y="47">Kolmice</text>
           <text className="plot-label" x="28" y={Y - 15}>{input.label}</text>
           <text className="plot-label" x="28" y={Y + 30}>{output.label}</text>
@@ -300,12 +430,11 @@ export function RefractionDiagram({ angle, input, output, result, label, highlig
           <path d={`M${outgoingArcSegment}`} fill="none" stroke={COLORS.yellow} strokeWidth="1.5" />
           {(angle >= 12 || criticalHighlight) && (
             <text className={criticalHighlight ? 'plot-angle plot-highlight-angle-label' : 'plot-angle'}
-              x={X - 67 * Math.sin(incidence / 2)} y={Y - 67 * Math.cos(incidence / 2)} fill={COLORS.mint} textAnchor="end">α</text>
+              x={alpha[0]} y={alpha[1]} fill={COLORS.mint} textAnchor="end">α</text>
           )}
-          {(refractionHighlight || outgoingAngle >= angleRadians(12)) && (
+          {(showBeta || outgoingAngle >= angleRadians(12)) && (
             <text className={refractionHighlight ? 'plot-angle plot-highlight-angle-label' : 'plot-angle'}
-              x={refractionHighlight ? Math.max(X + 16, outgoingLabelX) : outgoingLabelX}
-              y={Y + (outgoingRadius + 15) * Math.cos(outgoingAngle / 2) * (reflected ? -1 : 1)} fill={COLORS.yellow}>
+              x={betaX} y={outgoingLabelY} fill={COLORS.yellow}>
               {reflected ? 'α′' : 'β'}
             </text>
           )}
@@ -316,36 +445,58 @@ export function RefractionDiagram({ angle, input, output, result, label, highlig
   )
 }
 
-export function PeriscopeDiagram({ tilt, result, label, highlight }) {
+export function PeriscopeDiagram({ tilt, result, label, highlight, onConceptSelect }) {
+  const mirrorHitClip = useId()
   const mirrorX = 327
   const topY = 102
   const bottomY = 262
+  const lowerMirrorCenter = [mirrorX, bottomY]
   const eyeX = mirrorX + PERISCOPE_EYE.distance
   const outlet = [eyeX, bottomY + result.eyeOffset]
   const slope = result.eyeOffset / PERISCOPE_EYE.distance
   const wallY = slope < 0 ? 231 : 292
   const wallX = mirrorX + (wallY - bottomY) / slope
   const exitX = 439
-  const end = result.reachesEye ? outlet : wallX < exitX ? [wallX, wallY] : visibleRayEnd([mirrorX, bottomY], 1, -slope)
+  const end = result.reachesEye ? outlet : wallX < exitX ? [wallX, wallY] : visibleRayEnd(lowerMirrorCenter, 1, -slope)
+  const upperMirror = `translate(${mirrorX} ${topY}) rotate(45)`
+  const lowerMirrorAngle = 45 + tilt
+  const lowerMirror = `translate(${mirrorX} ${bottomY}) rotate(${lowerMirrorAngle})`
+  const mirrorPath = 'M-29 0H29'
+  const targets = onConceptSelect && (
+    <>
+      <ConceptTarget concept="outgoing-ray" label="Výstupní paprsek" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={`M${mirrorX} ${bottomY}L${end.join(' ')}`} />
+      </ConceptTarget>
+      <ConceptTarget concept="upper-mirror" label="Horní zrcadlo" highlight={highlight} onSelect={onConceptSelect}>
+        <HitPath d={mirrorPath} transform={upperMirror} />
+      </ConceptTarget>
+      <ConceptTarget concept="lower-mirror" label="Spodní zrcadlo" highlight={highlight} onSelect={onConceptSelect}>
+        <HitDivider id={mirrorHitClip} origin={lowerMirrorCenter} angle={(lowerMirrorAngle + result.outletAngle) / 2} keepBelow />
+        <g clipPath={`url(#${mirrorHitClip})`}>
+          <HitPath d={mirrorPath} transform={lowerMirror} />
+        </g>
+      </ConceptTarget>
+    </>
+  )
 
   return (
-    <Plot label={label}>
+    <Plot label={label} targets={targets}>
       {(clip) => (
         <>
           <path className="periscope-body" d={`M205 71H359V231H${exitX}V292H295V133H205Z`} />
           <text className="plot-label" x="204" y="53">Vstup světla</text>
-          <g className="plot-optic" transform={`translate(${mirrorX} ${topY}) rotate(45)`}>
-            <path d="M-29 0H29" data-highlight-target={highlight === 'upper-mirror' ? highlight : undefined} />
+          <g className="plot-optic" transform={upperMirror}>
+            <path d={mirrorPath} data-highlight-target={highlight === 'upper-mirror' ? highlight : undefined} />
             <path d="M-29 5H29" className="mirror-back" />
           </g>
-          <g className="plot-optic" transform={`translate(${mirrorX} ${bottomY}) rotate(${45 + tilt})`}>
-            <path d="M-29 0H29" data-highlight-target={highlight === 'lower-mirror' ? highlight : undefined} />
+          <g className="plot-optic" transform={lowerMirror}>
+            <path d={mirrorPath} data-highlight-target={highlight === 'lower-mirror' ? highlight : undefined} />
             <path d="M-29 5H29" className="mirror-back" />
           </g>
           <g clipPath={`url(#${clip})`}>
             <Ray from={[88, topY]} to={[mirrorX, topY]} />
             <Ray from={[mirrorX, topY]} to={[mirrorX, bottomY]} />
-            <Ray from={[mirrorX, bottomY]} to={end} color={COLORS.yellow} highlight={highlight === 'outgoing-ray' ? highlight : undefined} />
+            <Ray from={lowerMirrorCenter} to={end} color={COLORS.yellow} highlight={highlight === 'outgoing-ray' ? highlight : undefined} />
           </g>
           <g className="plot-target" transform={`translate(88 ${topY})`}>
             <path d="M-23 19H28L17 32H-13Z M-6 19V-18L17 10H-6" />
