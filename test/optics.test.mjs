@@ -13,6 +13,8 @@ test('a converging element forms the expected image on either side of its focal 
     [60, 'real', 30, -0.5],
     [40, 'real', 40, -1],
     [30, 'real', 60, -2],
+    [21, 'real', 420, -20],
+    [19, 'virtual', -380, 20],
     [10, 'virtual', -20, 2],
   ]) {
     const image = solveImage(object, 20, 12);
@@ -28,6 +30,16 @@ test('a diverging element forms a virtual, smaller, upright image', () => {
   assert.equal(image.kind, 'virtual');
   near(image.distance, -40 / 3);
   near(image.height, 4);
+});
+
+test('crossing the front focus of a diverging lens preserves the image type', () => {
+  const images = [21, 20, 19].map(distance => solveImage(distance, -20, 12));
+  for (const image of images) {
+    assert.equal(image.kind, 'virtual');
+    assert.ok(image.magnification > 0 && image.magnification < 1);
+  }
+  near(images[1].distance, -10);
+  assert.ok(images[0].distance < images[1].distance && images[1].distance < images[2].distance);
 });
 
 test('all three principal rays or their extensions meet at the image', () => {

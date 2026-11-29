@@ -1,3 +1,5 @@
+import { FOCAL_LENGTH } from './optics.mjs'
+
 const conceptLabels = {
   axis: 'Optická osa',
   focus: 'Ohnisko F',
@@ -20,6 +22,7 @@ const lensAxis = ['axis', 'Optická osa prochází středem čočky a oběma ohn
 const mirrorAxis = ['axis', 'Optická osa prochází vrcholem V, ohniskem F a středem křivosti S.']
 const mirrorVertex = ['vertex', 'Vrchol V je bod, ve kterém optická osa protíná plochu zrcadla.']
 const mirrorCenter = ['center-curvature', 'Střed křivosti S je střed koule, jejíž část tvoří zrcadlo, a leží od vrcholu dvakrát dál než F.']
+const focalExample = ['V předním ohnisku F', FOCAL_LENGTH]
 
 const lessons = {
   converging: {
@@ -34,11 +37,13 @@ const lessons = {
     summary: 'Při průchodu ze vzduchu do skla a zase ven se světlo láme. Zakřivené plochy spojky stáčejí paprsky tak, že ty, které přicházejí rovnoběžně s optickou osou, míří po průchodu do ohniska F za čočkou.',
     rules: [
       ['Tři paprsky stačí ke konstrukci.', 'Paprsek rovnoběžný s osou projde zadním ohniskem. Paprsek procházející předním ohniskem vyjde rovnoběžně s osou. Paprsek středem tenké čočky pokračuje v nákresu rovně.'],
-      ['Předmět dál než F.', 'Paprsky se za čočkou opravdu setkají. Vzniká převrácený skutečný obraz, který zachytíš na stínítku. Mezi F a 2F je zvětšený, ve 2F stejně velký a dál než 2F zmenšený.'],
-      ['V ohnisku a ještě blíž.', 'Při vzdálenosti F vycházejí paprsky ze špičky předmětu rovnoběžně a ostrý obraz na stínítku nevznikne. Uvnitř ohniskové vzdálenosti se protínají až jejich zpětná prodloužení. Obraz je zdánlivý, vzpřímený a zvětšený jako pod lupou.'],
+      ['Předmět dál od čočky než F.', 'Paprsky se za čočkou opravdu setkají. Vzniká převrácený skutečný obraz, který zachytíš na stínítku. Mezi F a 2F je zvětšený, ve 2F stejně velký a dál než 2F zmenšený. Čím víc se předmět z této strany blíží k F, tím dál za čočkou obraz vzniká.'],
+      ['Předmět v předním ohnisku F.', 'Paprsky z jednoho bodu předmětu vycházejí ze spojky navzájem rovnoběžně. Nikde za čočkou se neprotnou, takže na stínítku v žádné konečné vzdálenosti nevznikne ostrý obraz. Říkáme, že obraz je v nekonečnu.'],
+      ['Předmět mezi F a čočkou.', 'Paprsky se za čočkou rozbíhají. Až jejich zpětná prodloužení se protínají na stejné straně čočky jako předmět. Tam vidíš zdánlivý, vzpřímený a zvětšený obraz jako pod lupou.'],
+      ['Těsně po obou stranách F.', 'Obraz je hodně zvětšený a velmi daleko od čočky. Proto se někdy nevejde do nákresu. Jeho druh a vzdálenost si přečti pod nákresem.'],
     ],
-    experiment: 'Porovnej stejný předmět ve 30 cm a ve 12 cm. Sleduj, kdy se paprsky samy protnou a kdy k nalezení obrazu potřebuješ čárkovaná prodloužení. Cestou zkus přesně 20 cm, tedy vzdálenost ohniska.',
-    examples: [['Vzdálenost 30 cm', 30], ['Vzdálenost 12 cm', 12]],
+    experiment: `Posuň předmět ze vzdálenosti 30 cm přes přední F (${FOCAL_LENGTH} cm) až na 12 cm. U F zkus posuvníkem přidat nebo ubrat 1 cm. Sleduj, na které straně čočky je obraz a kdy vycházejí paprsky navzájem rovnoběžně.`,
+    examples: [['Vzdálenost 30 cm', 30], focalExample, ['Vzdálenost 12 cm', 12]],
   },
   diverging: {
     title: 'Jak funguje rozptylka',
@@ -52,9 +57,10 @@ const lessons = {
     rules: [
       ['Jak vést paprsky.', 'Rovnoběžný paprsek se odchýlí tak, že jeho zpětné prodloužení míří do předního F. Paprsek mířící k zadnímu F vyjde rovnoběžně s osou. Paprsek středem tenké čočky pokračuje v nákresu rovně.'],
       ['Jak vzniká obraz.', 'Za čočkou se paprsky z jednoho bodu předmětu rozbíhají. Jejich zpětná prodloužení se protínají před čočkou mezi ní a F. Obraz je vždy vzpřímený, zmenšený a zdánlivý. Na stínítku ho nezachytíš.'],
+      ['Co se stane při přejetí předního F.', 'Paprsky od předmětu se za rozptylkou dál rozbíhají, i když je předmět přímo v předním F. Při posunu předmětu k čočce se obraz plynule přibližuje k čočce a roste. Pořád je zdánlivý, vzpřímený a menší než předmět.'],
     ],
-    experiment: 'Posuň předmět ze 60 cm na 12 cm. Obraz se přiblíží k čočce a zvětší se, ale pořád zůstane menší než předmět.',
-    examples: [['Vzdálenost 60 cm', 60], ['Vzdálenost 12 cm', 12]],
+    experiment: `Posuň předmět ze vzdálenosti 30 cm přes přední F (${FOCAL_LENGTH} cm) až na 12 cm stejně jako u spojky. Sleduj, jak se vzdálenost obrazu mění plynule a stav pod nákresem zůstává „Zdánlivý obraz“.`,
+    examples: [['Vzdálenost 60 cm', 60], ['Vzdálenost 30 cm', 30], focalExample, ['Vzdálenost 12 cm', 12]],
   },
   plane: {
     title: 'Jak funguje rovinné zrcadlo',

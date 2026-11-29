@@ -166,6 +166,12 @@ function refractionStatus(angle, result) {
 }
 
 function objectPosition(type, distance) {
+  if (type === 'diverging') {
+    if (distance < FOCAL_LENGTH) return 'Předmět je mezi čočkou a předním ohniskem F.'
+    if (distance === FOCAL_LENGTH) return 'Předmět je v předním ohnisku F. Paprsky se dál rozbíhají.'
+    return 'Předmět je dál od čočky než přední ohnisko F.'
+  }
+
   if (type !== 'converging' && type !== 'concave') return null
 
   const second = type === 'concave' ? 'S' : '2F'
@@ -544,7 +550,7 @@ export default function OpticsLab({ onPractice }) {
             {topic === 'periscope' && <Slider label="Sklon spodního zrcadla" value={tilt + 45} display={deg(tilt + 45)} min={25} max={65} start="25°" end="65°" onChange={(value) => updateSettings({ tilt: value - 45 })} />}
 
             {experiment.position && <p className="device-position">{experiment.position}</p>}
-            {topic === 'lens' && <Challenge action="Nastavit na 12 cm" onClick={() => updateSettings({ lensDistance: 12 })}>Přibliž předmět k čočce. Jak se změní velikost a orientace obrazu?</Challenge>}
+            {topic === 'lens' && <Challenge action={`Nastavit do F (${cm(FOCAL_LENGTH)})`} onClick={() => updateSettings({ lensDistance: FOCAL_LENGTH })}>Nastav předmět do předního ohniska. Pak ho posuň o 1 cm na obě strany a porovnej, co se s obrazem stane u spojky a u rozptylky.</Challenge>}
             {topic === 'mirror' && <Challenge action="Nastavit duté zrcadlo" onClick={() => updateSettings({ mirror: 'concave', mirrorDistance: 40 })}>Najdi na dutém zrcadle polohu, kde je obraz stejně velký jako předmět. Napoví značka S.</Challenge>}
             {topic === 'refraction' && <Challenge action="Nastavit sklo → vzduch" onClick={() => updateSettings(REFLECTION_PRESET)}>Pusť paprsek ze skla do vzduchu. Zkus najít úhel, kdy už paprsek rozhraním neprojde.</Challenge>}
             {topic === 'periscope' && <Challenge action="Pootočit spodní zrcadlo" onClick={() => updateSettings({ tilt: tilt === 12 ? 0 : 12 })}>Pootoč spodní zrcadlo. Pak najdi sklon, při kterém světlo znovu dorazí do oka.</Challenge>}
