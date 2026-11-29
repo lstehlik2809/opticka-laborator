@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { FOCAL_LENGTH, MEDIA, OBJECT_HEIGHT, principalRays, solveImage, solvePeriscope, solvePlaneMirror, solveRefraction } from './optics.mjs'
 import { APERTURE_HEIGHT, FocalDiagram, imageFits, PERISCOPE_EYE, PeriscopeDiagram, PLANE_EYE, PlaneDiagram, RefractionDiagram } from './OpticsDiagram.jsx'
+import OpticsTheory from './OpticsTheory.jsx'
 
 const TOPICS = [
   { id: 'lens', label: 'Čočky' },
@@ -253,13 +254,36 @@ export default function OpticsLab({ onPractice }) {
   const [from, setFrom] = useState('air')
   const [to, setTo] = useState('water')
   const [tilt, setTilt] = useState(0)
+  const instrument = useRef(null)
   const experiment = getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt })
   const selectedDevice = topic === 'lens' ? lens : mirror
+  const lessonKey = topic === 'lens' || topic === 'mirror' ? selectedDevice : topic
 
   function showReflection() {
     setFrom('glass')
     setTo('air')
     setAngle(55)
+  }
+
+  function tryTheoryExample(example) {
+    switch (topic) {
+      case 'lens':
+        setLensDistance(example)
+        break
+      case 'mirror':
+        setMirrorDistance(example)
+        break
+      case 'refraction':
+        setFrom(example.from)
+        setTo(example.to)
+        setAngle(example.angle)
+        break
+      case 'periscope':
+        setTilt(example - 45)
+        break
+    }
+    instrument.current.scrollIntoView({ block: 'start' })
+    instrument.current.focus({ preventScroll: true })
   }
 
   return (
@@ -273,9 +297,9 @@ export default function OpticsLab({ onPractice }) {
       <section className="lab-workspace" aria-label="Zkoumání světla">
         <Selector label="Optická pomůcka" options={TOPICS} value={topic} onChange={setTopic} topics />
         <div className="lab-columns">
-          <div className="instrument">
+          <div className="instrument" role="region" aria-labelledby="instrument-title" tabIndex={-1} ref={instrument}>
             <div className="instrument-header">
-              <h2>{experiment.name}</h2>
+              <h2 id="instrument-title">{experiment.name}</h2>
               <span><span className="instrument-dot" />Nákres paprsků</span>
             </div>
             {experiment.diagram}
@@ -303,6 +327,7 @@ export default function OpticsLab({ onPractice }) {
             {topic === 'mirror' && <Challenge action="Nastavit duté zrcadlo" onClick={() => { setMirror('concave'); setMirrorDistance(40) }}>Najdi na dutém zrcadle polohu, kde je obraz stejně velký jako předmět. Napoví značka S.</Challenge>}
             {topic === 'refraction' && <Challenge action="Nastavit sklo → vzduch" onClick={showReflection}>Pusť paprsek ze skla do vzduchu. Zkus najít úhel, kdy už paprsek rozhraním neprojde.</Challenge>}
             {topic === 'periscope' && <Challenge action="Pootočit spodní zrcadlo" onClick={() => setTilt(tilt === 12 ? 0 : 12)}>Pootoč spodní zrcadlo. Pak najdi sklon, při kterém světlo znovu dorazí do oka.</Challenge>}
+            <a className="theory-jump" href="#teorie-optiky">Jak to funguje? <span aria-hidden="true">↓</span></a>
           </section>
         </div>
 
@@ -310,6 +335,7 @@ export default function OpticsLab({ onPractice }) {
           <p>{experiment.note}{experiment.apertureNote && ` ${experiment.apertureNote}`}</p>
           {(topic === 'lens' || (topic === 'mirror' && mirror !== 'plane')) && <p>Model předpokládá tenkou čočku nebo paprsky blízko osy zrcadla. Ohnisková vzdálenost má velikost 20 cm.</p>}
         </div>
+        <OpticsTheory lessonKey={lessonKey} onTry={tryTheoryExample} />
       </section>
 
       <div className="lab-next">
