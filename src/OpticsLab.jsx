@@ -1,7 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { FOCAL_LENGTH, MEDIA, OBJECT_HEIGHT, principalRays, solveImage, solvePeriscope, solvePlaneMirror, solveRefraction } from './optics.mjs'
 import { APERTURE_HEIGHT, FocalDiagram, imageFits, PERISCOPE_EYE, PeriscopeDiagram, PLANE_EYE, PlaneDiagram, RefractionDiagram } from './OpticsDiagram.jsx'
-import OpticsTheory from './OpticsTheory.jsx'
+import OpticsTheory, { getConceptDefinition } from './OpticsTheory.jsx'
 
 const TOPICS = [
   { id: 'lens', label: 'Čočky' },
@@ -28,6 +28,8 @@ const DEVICES = {
   concave: { name: 'Duté zrcadlo', intro: 'Duté zrcadlo odráží rovnoběžné paprsky do ohniska F před zrcadlem.' },
   convex: { name: 'Vypuklé zrcadlo', intro: 'Odražené paprsky se rozbíhají, jako by vycházely z ohniska F za zrcadlem.' },
 }
+
+const REFLECTION_PRESET = { from: 'glass', to: 'air', angle: 55 }
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 })
 const opticalIndex = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -134,15 +136,15 @@ function focalSummary(result, reflected) {
   }
 }
 
-function RefractionControls({ angle, setAngle, from, setFrom, to, setTo, criticalAngle }) {
+function RefractionControls({ angle, from, to, onChange, criticalAngle }) {
   return (
     <>
       <div className="medium-controls">
-        <MediaSelect label="Odkud" value={from} onChange={setFrom} />
-        <MediaSelect label="Kam" value={to} onChange={setTo} />
+        <MediaSelect label="Odkud" value={from} onChange={(from) => onChange({ from })} />
+        <MediaSelect label="Kam" value={to} onChange={(to) => onChange({ to })} />
       </div>
-      <Slider label="Úhel dopadu od kolmice" value={angle} display={deg(angle)} min={0} max={85} step={0.1} start="0°" end="85°" onChange={setAngle} />
-      {criticalAngle !== null && <button className="lab-small-button" type="button" onClick={() => setAngle(criticalAngle)}>Nastavit mezní úhel</button>}
+      <Slider label="Úhel dopadu od kolmice" value={angle} display={deg(angle)} min={0} max={85} step={0.1} start="0°" end="85°" onChange={(angle) => onChange({ angle })} />
+      {criticalAngle !== null && <button className="lab-small-button" type="button" onClick={() => onChange({ angle: criticalAngle })}>Nastavit mezní úhel</button>}
     </>
   )
 }
@@ -174,7 +176,64 @@ function objectPosition(type, distance) {
   return `Předmět je dál než ${second}.`
 }
 
-function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt }) {
+function getLessonKey({ topic, lens, mirror }) {
+  if (topic === 'lens') return lens
+  if (topic === 'mirror') return mirror
+  return topic
+}
+
+function getFocalLength(type) {
+  return type === 'diverging' || type === 'convex' ? -FOCAL_LENGTH : FOCAL_LENGTH
+}
+
+function getConceptPreset(settings, highlight) {
+  if (highlight === 'real-image' || highlight === 'virtual-image') {
+    const type = getLessonKey(settings)
+    if (type === 'plane') return null
+
+    const distanceKey = settings.topic === 'lens' ? 'lensDistance' : 'mirrorDistance'
+    const result = solveImage(settings[distanceKey], getFocalLength(type))
+    if (`${result.kind}-image` === highlight && imageFits(result, settings.topic === 'mirror')) return null
+
+    const distance = highlight === 'real-image' ? 50 : 12
+    return {
+      changes: { [distanceKey]: distance },
+      message: `Pro ukázku jsme nastavili předmět do vzdálenosti ${cm(distance)}.`,
+    }
+  }
+
+  if (highlight !== 'refraction-angle' && highlight !== 'critical-angle' && highlight !== 'total-reflection') return null
+
+  const result = solveRefraction(MEDIA[settings.from].index, MEDIA[settings.to].index, settings.angle)
+  let changes
+  if (highlight === 'refraction-angle') {
+    if (result.transmittedAngle !== null && result.transmittedAngle > 0) return null
+    changes = { angle: 30 }
+  } else {
+    const critical = highlight === 'critical-angle'
+    if (result.kind === (critical ? 'critical' : 'total-reflection')) return null
+
+    if (result.criticalAngle === null) {
+      const { from, to, angle } = REFLECTION_PRESET
+      changes = { from, to, angle: critical ? solveRefraction(MEDIA[from].index, MEDIA[to].index, 0).criticalAngle : angle }
+    } else {
+      changes = { angle: critical ? result.criticalAngle : Math.ceil(result.criticalAngle + 10) }
+    }
+  }
+
+  const { from, to, angle } = { ...settings, ...changes }
+  return {
+    changes,
+    message: `Pro ukázku jsme nastavili ${MEDIA[from].label.toLowerCase()} → ${MEDIA[to].label.toLowerCase()} při úhlu dopadu ${deg(angle)}.`,
+  }
+}
+
+function revealDiagram(instrument) {
+  instrument?.scrollIntoView({ block: 'start' })
+  instrument?.focus({ preventScroll: true })
+}
+
+function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt, highlight }) {
   if (topic === 'refraction') {
     const input = MEDIA[from]
     const output = MEDIA[to]
@@ -185,7 +244,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
       name: 'Lom světla na rozhraní',
       status,
       criticalAngle: result.criticalAngle,
-      diagram: <RefractionDiagram angle={angle} input={input} output={output} result={result} label={`${input.label} → ${output.label}, úhel dopadu ${deg(angle)}. ${status.title}. ${status.facts.join('. ')}.`} />,
+      diagram: <RefractionDiagram angle={angle} input={input} output={output} result={result} highlight={highlight} label={`${input.label} → ${output.label}, úhel dopadu ${deg(angle)}. ${status.title}. ${status.facts.join('. ')}.`} />,
       legend: [['mint', 'dopadající paprsek'], ['yellow', result.kind === 'total-reflection' ? 'odražený paprsek' : 'lomený paprsek']],
       note: 'Úhly měříme od kolmice k rozhraní. Pokud část světla projde rozhraním, nákres sleduje lomený paprsek. Při přechodu do prostředí s menším indexem lomu nastane nad mezním úhlem úplný odraz.',
     }
@@ -201,7 +260,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
     return {
       name: 'Periskop ponorky',
       status,
-      diagram: <PeriscopeDiagram tilt={tilt} result={result} label={`${status.title}. Paprsek od lodi se odrazí ve dvou zrcadlech. ${status.facts.join('. ')}.`} />,
+      diagram: <PeriscopeDiagram tilt={tilt} result={result} highlight={highlight} label={`${status.title}. Paprsek od lodi se odrazí ve dvou zrcadlech. ${status.facts.join('. ')}.`} />,
       legend: [['mint', 'paprsek od lodi'], ['yellow', 'paprsek po druhém odrazu']],
       note: 'Dvě rovnoběžná zrcadla pod úhlem 45° svedou světlo od lodi dolů a pak vodorovně do oka.',
     }
@@ -218,13 +277,13 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
     return {
       name: device.name,
       status,
-      diagram: <PlaneDiagram distance={distance} result={result} label={`${device.intro} ${status.title} je ${status.facts.join(', ')}.`} />,
+      diagram: <PlaneDiagram distance={distance} result={result} highlight={highlight} label={`${device.intro} ${status.title} je ${status.facts.join(', ')}.`} />,
       legend: [['mint', 'paprsek do oka'], ['yellow', 'druhý paprsek'], ['dash', 'prodloužení paprsku']],
       note: `Úhel dopadu i odrazu paprsku do oka je ${deg(result.angle)}. Oba úhly měříme od kolmice k zrcadlu. Zdánlivý obraz leží stejně daleko za zrcadlem, jako leží předmět před ním.`,
     }
   }
 
-  const focalLength = type === 'diverging' || type === 'convex' ? -FOCAL_LENGTH : FOCAL_LENGTH
+  const focalLength = getFocalLength(type)
   const result = solveImage(distance, focalLength)
   const status = deviceStatus(type, distance, result)
   const hasFocalRay = principalRays(distance, focalLength).some((ray) => ray.kind === 'focus' && Math.abs(ray.height) <= APERTURE_HEIGHT)
@@ -236,7 +295,7 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
   return {
     name: device.name,
     status,
-    diagram: <FocalDiagram type={type} distance={distance} focalLength={focalLength} result={result} label={`${device.intro} ${status.title}. ${status.facts.join(', ')}.`} />,
+    diagram: <FocalDiagram type={type} distance={distance} focalLength={focalLength} result={result} highlight={highlight} label={`${device.intro} ${status.title}. ${status.facts.join(', ')}.`} />,
     legend,
     note: topic === 'mirror' ? 'F je ohnisko, V vrchol zrcadla. Střed křivosti S leží od vrcholu dvakrát dál než F.' : 'F značí ohnisko. Značka 2F leží ve dvojnásobné ohniskové vzdálenosti.',
     position: objectPosition(type, distance),
@@ -245,45 +304,74 @@ function getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angl
 }
 
 export default function OpticsLab({ onPractice }) {
-  const [topic, setTopic] = useState('lens')
-  const [lens, setLens] = useState('converging')
-  const [mirror, setMirror] = useState('plane')
-  const [lensDistance, setLensDistance] = useState(50)
-  const [mirrorDistance, setMirrorDistance] = useState(50)
-  const [angle, setAngle] = useState(40)
-  const [from, setFrom] = useState('air')
-  const [to, setTo] = useState('water')
-  const [tilt, setTilt] = useState(0)
+  const [settings, setSettings] = useState({
+    topic: 'lens',
+    lens: 'converging',
+    mirror: 'plane',
+    lensDistance: 50,
+    mirrorDistance: 50,
+    angle: 40,
+    from: 'air',
+    to: 'water',
+    tilt: 0,
+    highlight: null,
+    adjustment: '',
+  })
   const instrument = useRef(null)
-  const experiment = getExperiment({ topic, lens, mirror, lensDistance, mirrorDistance, angle, from, to, tilt })
-  const selectedDevice = topic === 'lens' ? lens : mirror
-  const lessonKey = topic === 'lens' || topic === 'mirror' ? selectedDevice : topic
+  const { topic, lens, mirror, angle, from, to, tilt, highlight, adjustment } = settings
+  const lessonKey = getLessonKey(settings)
+  const concept = getConceptDefinition(lessonKey, highlight)
+  const experiment = getExperiment(settings)
+  const distanceKey = topic === 'lens' ? 'lensDistance' : 'mirrorDistance'
 
-  function showReflection() {
-    setFrom('glass')
-    setTo('air')
-    setAngle(55)
+  useLayoutEffect(() => {
+    if (!highlight) return
+
+    const plot = instrument.current.querySelector('.diagram')
+    const { top, bottom } = plot.getBoundingClientRect()
+    if (top >= 0 && bottom <= window.innerHeight) return
+
+    revealDiagram(instrument.current)
+    const target = plot.querySelector('[data-highlight-target]')
+    const targetBounds = target?.getBoundingClientRect()
+    if (targetBounds && (targetBounds.top < 0 || targetBounds.bottom > window.innerHeight)) {
+      target.scrollIntoView({ block: 'center' })
+    }
+  }, [highlight])
+
+  function updateSettings(changes) {
+    setSettings((current) => {
+      if (Object.entries(changes).every(([key, value]) => current[key] === value)) return current
+
+      const next = { ...current, ...changes, adjustment: '' }
+      if (getLessonKey(next) !== getLessonKey(current) || getConceptPreset(next, current.highlight)) next.highlight = null
+      return next
+    })
+  }
+
+  function selectConcept(key) {
+    setSettings((current) => {
+      if (current.highlight === key) return { ...current, highlight: null, adjustment: '' }
+
+      const preset = getConceptPreset(current, key)
+      return { ...current, ...preset?.changes, highlight: key, adjustment: preset?.message ?? '' }
+    })
   }
 
   function tryTheoryExample(example) {
     switch (topic) {
       case 'lens':
-        setLensDistance(example)
-        break
       case 'mirror':
-        setMirrorDistance(example)
+        updateSettings({ [distanceKey]: example })
         break
       case 'refraction':
-        setFrom(example.from)
-        setTo(example.to)
-        setAngle(example.angle)
+        updateSettings(example)
         break
       case 'periscope':
-        setTilt(example - 45)
+        updateSettings({ tilt: example - 45 })
         break
     }
-    instrument.current.scrollIntoView({ block: 'start' })
-    instrument.current.focus({ preventScroll: true })
+    requestAnimationFrame(() => revealDiagram(instrument.current))
   }
 
   return (
@@ -295,14 +383,26 @@ export default function OpticsLab({ onPractice }) {
       </section>
 
       <section className="lab-workspace" aria-label="Zkoumání světla">
-        <Selector label="Optická pomůcka" options={TOPICS} value={topic} onChange={setTopic} topics />
+        <Selector label="Optická pomůcka" options={TOPICS} value={topic} onChange={(topic) => updateSettings({ topic })} topics />
+        <div className="lab-variants">
+          {topic === 'lens' && <Selector label="Typ čočky" options={LENSES} value={lens} onChange={(lens) => updateSettings({ lens })} />}
+          {topic === 'mirror' && <Selector label="Typ zrcadla" options={MIRRORS} value={mirror} onChange={(mirror) => updateSettings({ mirror })} />}
+        </div>
+        <OpticsTheory lessonKey={lessonKey} highlighted={highlight} concept={concept} adjustment={adjustment} onHighlight={selectConcept} onTry={tryTheoryExample} />
+
         <div className="lab-columns">
-          <div className="instrument" role="region" aria-labelledby="instrument-title" tabIndex={-1} ref={instrument}>
+          <div id="nakres-optiky" className="instrument" role="region" aria-labelledby="instrument-title"
+            aria-describedby={concept ? 'instrument-concept' : undefined} tabIndex={-1} ref={instrument}>
             <div className="instrument-header">
               <h2 id="instrument-title">{experiment.name}</h2>
-              <span><span className="instrument-dot" />Nákres paprsků</span>
+              <a className="instrument-return" href={highlight ? `#theory-concept-${highlight}` : '#teorie-optiky'}>Zpět k výkladu <span aria-hidden="true">↑</span></a>
             </div>
             {experiment.diagram}
+            {concept && (
+              <p className="instrument-highlight" id="instrument-concept">
+                <strong>{concept.label}.</strong> {concept.definition}{adjustment && <span>{adjustment}</span>}
+              </p>
+            )}
             <Legend items={experiment.legend} />
             <div className="instrument-result" aria-live="polite" aria-atomic="true">
               <strong>{experiment.status.title}</strong>
@@ -313,21 +413,16 @@ export default function OpticsLab({ onPractice }) {
           <section className="lab-controls" aria-labelledby="lab-controls-title">
             <h2 className="lab-control-heading" id="lab-controls-title">Nastavení</h2>
 
-            {topic === 'lens' && <Selector label="Typ čočky" options={LENSES} value={lens} onChange={setLens} />}
-            {topic === 'mirror' && <Selector label="Typ zrcadla" options={MIRRORS} value={mirror} onChange={setMirror} />}
+            {(topic === 'lens' || topic === 'mirror') && <Slider label="Vzdálenost předmětu" value={settings[distanceKey]} display={cm(settings[distanceKey])}
+              min={8} max={70} start="8 cm" end="70 cm" onChange={(distance) => updateSettings({ [distanceKey]: distance })} />}
+            {topic === 'refraction' && <RefractionControls angle={angle} from={from} to={to} onChange={updateSettings} criticalAngle={experiment.criticalAngle} />}
+            {topic === 'periscope' && <Slider label="Sklon spodního zrcadla" value={tilt + 45} display={deg(tilt + 45)} min={25} max={65} start="25°" end="65°" onChange={(value) => updateSettings({ tilt: value - 45 })} />}
 
-            {topic === 'lens' && <Slider label="Vzdálenost předmětu" value={lensDistance} display={cm(lensDistance)} min={8} max={70} start="8 cm" end="70 cm" onChange={setLensDistance} />}
-            {topic === 'mirror' && <Slider label="Vzdálenost předmětu" value={mirrorDistance} display={cm(mirrorDistance)} min={8} max={70} start="8 cm" end="70 cm" onChange={setMirrorDistance} />}
-            {topic === 'refraction' && <RefractionControls angle={angle} from={from} to={to} setAngle={setAngle} setFrom={setFrom} setTo={setTo} criticalAngle={experiment.criticalAngle} />}
-            {topic === 'periscope' && <Slider label="Sklon spodního zrcadla" value={tilt + 45} display={deg(tilt + 45)} min={25} max={65} start="25°" end="65°" onChange={(value) => setTilt(value - 45)} />}
-
-            {(topic === 'lens' || topic === 'mirror') && <p className="device-note">{DEVICES[selectedDevice].intro}</p>}
             {experiment.position && <p className="device-position">{experiment.position}</p>}
-            {topic === 'lens' && <Challenge action="Nastavit na 12 cm" onClick={() => setLensDistance(12)}>Přibliž předmět k čočce. Jak se změní velikost a orientace obrazu?</Challenge>}
-            {topic === 'mirror' && <Challenge action="Nastavit duté zrcadlo" onClick={() => { setMirror('concave'); setMirrorDistance(40) }}>Najdi na dutém zrcadle polohu, kde je obraz stejně velký jako předmět. Napoví značka S.</Challenge>}
-            {topic === 'refraction' && <Challenge action="Nastavit sklo → vzduch" onClick={showReflection}>Pusť paprsek ze skla do vzduchu. Zkus najít úhel, kdy už paprsek rozhraním neprojde.</Challenge>}
-            {topic === 'periscope' && <Challenge action="Pootočit spodní zrcadlo" onClick={() => setTilt(tilt === 12 ? 0 : 12)}>Pootoč spodní zrcadlo. Pak najdi sklon, při kterém světlo znovu dorazí do oka.</Challenge>}
-            <a className="theory-jump" href="#teorie-optiky">Jak to funguje? <span aria-hidden="true">↓</span></a>
+            {topic === 'lens' && <Challenge action="Nastavit na 12 cm" onClick={() => updateSettings({ lensDistance: 12 })}>Přibliž předmět k čočce. Jak se změní velikost a orientace obrazu?</Challenge>}
+            {topic === 'mirror' && <Challenge action="Nastavit duté zrcadlo" onClick={() => updateSettings({ mirror: 'concave', mirrorDistance: 40 })}>Najdi na dutém zrcadle polohu, kde je obraz stejně velký jako předmět. Napoví značka S.</Challenge>}
+            {topic === 'refraction' && <Challenge action="Nastavit sklo → vzduch" onClick={() => updateSettings(REFLECTION_PRESET)}>Pusť paprsek ze skla do vzduchu. Zkus najít úhel, kdy už paprsek rozhraním neprojde.</Challenge>}
+            {topic === 'periscope' && <Challenge action="Pootočit spodní zrcadlo" onClick={() => updateSettings({ tilt: tilt === 12 ? 0 : 12 })}>Pootoč spodní zrcadlo. Pak najdi sklon, při kterém světlo znovu dorazí do oka.</Challenge>}
           </section>
         </div>
 
@@ -335,7 +430,6 @@ export default function OpticsLab({ onPractice }) {
           <p>{experiment.note}{experiment.apertureNote && ` ${experiment.apertureNote}`}</p>
           {(topic === 'lens' || (topic === 'mirror' && mirror !== 'plane')) && <p>Model předpokládá tenkou čočku nebo paprsky blízko osy zrcadla. Ohnisková vzdálenost má velikost 20 cm.</p>}
         </div>
-        <OpticsTheory lessonKey={lessonKey} onTry={tryTheoryExample} />
       </section>
 
       <div className="lab-next">

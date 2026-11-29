@@ -88,21 +88,21 @@ button { cursor: pointer; }
 .page-content { padding-bottom: 44px; }
 .page-content:focus { outline: none; }
 
-.hero { padding: 38px 0 30px; }
+.hero { padding: 20px 0 18px; }
 .hero p { margin: 0; }
 .hero .hero-kicker { color: var(--teal); font-weight: 730; letter-spacing: .09em; text-transform: uppercase; font-size: .76rem; }
 
 .hero h1 {
   margin: .08em 0 .13em;
   font-family: Georgia, serif;
-  font-size: clamp(2.65rem, 6.2vw, 5.65rem);
+  font-size: clamp(2.25rem, 5.2vw, 4.25rem);
   font-weight: 400;
   letter-spacing: -.073em;
   line-height: 1.03;
 }
 
 .hero h1 span { color: #24816a; }
-.hero p:last-child { max-width: 55ch; color: var(--muted); font-size: 1.04rem; line-height: 1.5; }
+.hero p:last-child { max-width: 88ch; color: var(--muted); font-size: 1.04rem; line-height: 1.5; }
 
 .topic-selector { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
 
@@ -143,13 +143,25 @@ button { cursor: pointer; }
   align-items: center;
   justify-content: space-between;
   gap: .5rem;
-  padding: .7rem 1.25rem;
+  padding: .36rem 1.25rem;
   border-bottom: 1px solid #2b4050;
 }
 
 .instrument-header h2 { margin: 0; font-size: clamp(1.04rem, 2vw, 1.32rem); font-weight: 670; line-height: 1.2; }
-.instrument-header > span { display: flex; gap: .46rem; align-items: center; color: #bacdd2; font: .73rem Consolas, monospace; }
-.instrument-dot { width: 7px; height: 7px; border-radius: 50%; background: #88e2c2; }
+.instrument-return {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .3rem;
+  min-height: 44px;
+  color: #d4e8e9;
+  font-size: .82rem;
+  font-weight: 650;
+  text-underline-offset: .2em;
+}
+
+.instrument-return:hover { color: #fff; }
+.instrument-return:focus-visible { outline-color: #f3a9ed; }
 .diagram { display: block; width: 100%; height: auto; background: #122635; }
 
 .plot-axis path { stroke: #688394; stroke-width: 1.3; stroke-dasharray: 5 5; }
@@ -171,6 +183,19 @@ button { cursor: pointer; }
 .plot-angle { font: bold 16px Consolas, monospace; }
 .plot-target { fill: none; stroke: #e7f1f4; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .periscope-body { fill: #1e4654bd; stroke: #5d8793; stroke-width: 1.8; stroke-dasharray: 6 5; }
+
+.instrument-highlight {
+  margin: 0;
+  padding: .65rem 1.25rem;
+  border-top: 1px solid #443e54;
+  background: #242b42;
+  color: #f0e8f2;
+  font-size: .88rem;
+  line-height: 1.45;
+}
+
+.instrument-highlight strong { color: #f3a9ed; }
+.instrument-highlight span, .theory-feedback span { display: block; }
 
 .diagram-legend {
   display: flex;
@@ -217,6 +242,8 @@ button { cursor: pointer; }
 
 .lab-control-heading { margin: 0 0 .86rem; font-size: 1.25rem; letter-spacing: -.03em; }
 
+.lab-variants { max-width: 26rem; margin-bottom: .7rem; }
+.lab-variants:empty { display: none; }
 .variant-selector { display: flex; padding: 3px; gap: 3px; border: 1px solid #e1e3da; border-radius: 9px; background: #f1f1e9; }
 
 .variant-button {
@@ -235,6 +262,7 @@ button { cursor: pointer; }
 .variant-button[aria-pressed='true'] { color: #164b3d; border-color: #c7d7cc; background: white; box-shadow: 0 1px 4px #1b35211c; }
 
 .slider-control { margin: 1.18rem 0 0; }
+.lab-controls > .slider-control:first-of-type { margin-top: 0; }
 .slider-label { display: flex; align-items: center; justify-content: space-between; gap: .45rem; font-size: .9rem; font-weight: 650; }
 .control-value { flex: none; padding: .31rem .48rem; border-radius: 6px; background: #e3f0e7; color: #14543f; font: 700 .89rem Consolas, monospace; }
 
@@ -259,7 +287,6 @@ button { cursor: pointer; }
 .medium-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .medium-control { display: grid; gap: .35rem; font-size: .86rem; font-weight: 650; }
 .medium-control select { width: 100%; min-height: 44px; padding: .35rem; border: 1px solid #cdd5ca; border-radius: 7px; color: var(--ink); background: #f7f8f1; }
-.device-note { margin: 1.1rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.48; }
 .device-position { margin: .55rem 0 0; color: var(--teal); font-size: .86rem; font-weight: 650; }
 .lab-small-button { min-height: 44px; margin-top: .45rem; padding: 0 .55rem; border: 1px solid #cdd5ca; border-radius: 7px; color: var(--teal); background: #f7f8f1; font-size: .83rem; font-weight: 670; }
 .lab-small-button:hover { border-color: #7fa093; }
@@ -274,23 +301,28 @@ button { cursor: pointer; }
 .lab-notes { margin: .8rem 0 0; color: #526260; font-size: .82rem; line-height: 1.48; }
 .lab-notes p { margin: .25rem 0; }
 
+.theory-navigation { position: relative; margin-top: .35rem; border-top: 1px solid var(--line); }
+
 .theory-jump {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: inline-flex;
   align-items: center;
   gap: .45rem;
   min-height: 44px;
-  margin-top: .55rem;
   color: var(--teal);
   font-size: .89rem;
   font-weight: 700;
   text-underline-offset: .2em;
 }
 
-.instrument, .lab-theory { scroll-margin-top: 16px; }
+.instrument, .lab-theory, .theory-terms button { scroll-margin-top: 16px; }
 
 .lab-theory {
-  margin-top: 1.4rem;
-  padding: clamp(1rem, 3vw, 2rem);
+  margin: 0 0 .85rem;
+  padding: clamp(.85rem, 2vw, 1.3rem);
+  padding-bottom: .4rem;
   border: 1px solid var(--line);
   border-radius: 15px;
   background: var(--paper);
@@ -299,13 +331,38 @@ button { cursor: pointer; }
 .lab-theory h2 {
   margin: 0;
   color: var(--ink);
-  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-size: clamp(1.25rem, 2.6vw, 1.65rem);
   line-height: 1.18;
   letter-spacing: -.035em;
 }
 
 .lab-theory p, .theory-rules { line-height: 1.55; }
-.theory-lead { max-width: 78ch; margin: .65rem 0 1.15rem; }
+.theory-lead { max-width: 100ch; margin: .38rem 0 .65rem; color: var(--muted); font-size: .96rem; }
+.theory-lead span { color: var(--teal); font-weight: 650; }
+
+.theory-terms { display: flex; flex-wrap: wrap; gap: .38rem; }
+
+.theory-terms button {
+  min-height: 44px;
+  padding: .4rem .69rem;
+  border: 1px solid #a8beb3;
+  border-radius: 8px;
+  color: #174f41;
+  background: #f1f6ee;
+  font-size: .89rem;
+  font-weight: 660;
+}
+
+.theory-terms button:hover { background: #e0efe4; border-color: #659688; }
+.theory-terms button[aria-pressed='true'] { color: #682956; background: #f5e2f1; border-color: #a27397; box-shadow: inset 0 -2px #a27397; }
+.theory-feedback { max-width: 78ch; margin: .52rem 0 0; color: #412a3d; font-size: .91rem; }
+.theory-feedback:empty { margin: 0; }
+.theory-feedback span { color: #644d61; }
+
+.theory-details summary { width: fit-content; min-height: 44px; margin-left: 9rem; padding: .64rem 0; color: var(--teal); cursor: pointer; font-size: .9rem; font-weight: 700; }
+.theory-details summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.theory-details[open] { padding-bottom: .7rem; }
+.theory-summary { max-width: 78ch; margin: .3rem 0 .85rem; color: var(--muted); }
 
 .theory-columns {
   display: grid;
@@ -361,15 +418,14 @@ button { cursor: pointer; }
   .brand-mark svg { width: 24px; height: 24px; }
   .site-nav { gap: 1px; }
   .site-nav button { padding-inline: .43rem; font-size: .79rem; }
-  .hero { padding: 24px 0 20px; }
+  .hero { padding: 12px 0 10px; }
   .hero p:last-child { font-size: .93rem; }
   .topic-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 9px; }
   .topic-button { min-height: 47px; font-size: .86rem; }
   .topic-button svg { width: 21px; height: 21px; }
   .lab-columns { gap: 10px; }
-  .instrument-header { min-height: 49px; padding-inline: .72rem; }
-  .instrument-header > span { font-size: .65rem; }
-  .diagram-legend, .instrument-result { padding-inline: .72rem; }
+  .instrument-header { min-height: 49px; padding: .14rem .72rem; }
+  .diagram-legend, .instrument-result, .instrument-highlight { padding-inline: .72rem; }
   .diagram-legend { gap: .28rem .75rem; }
   .lab-controls { padding: 1rem; }
   .plot-label, .plot-message { font-size: 22px; }
@@ -377,8 +433,12 @@ button { cursor: pointer; }
   .plot-axis text { font-size: 17px; }
 }
 
+@media (max-width: 22rem) {
+  .theory-jump { position: static; }
+  .theory-details summary { margin-left: 0; }
+}
+
 @media (max-width: 330px) {
   .site-brand > span:last-child { display: none; }
   .site-nav button { padding-inline: .56rem; }
-  .instrument-header > span { display: none; }
 }

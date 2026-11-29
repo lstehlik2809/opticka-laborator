@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { OBJECT_HEIGHT, principalRays } from './optics.mjs'
+import './diagram-highlights.css'
 
 const WIDTH = 656
 const HEIGHT = 360
@@ -45,7 +46,7 @@ function Plot({ label, children }) {
   )
 }
 
-function Ray({ from, to, color = COLORS.mint, dashed = false, arrow = true, width = 2.3 }) {
+function Ray({ from, to, color = COLORS.mint, dashed = false, arrow = true, width = 2.3, highlight }) {
   const [x1, y1] = from
   const [x2, y2] = to
   const arrowX = x1 + (x2 - x1) * 0.53
@@ -53,7 +54,7 @@ function Ray({ from, to, color = COLORS.mint, dashed = false, arrow = true, widt
   const direction = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
 
   return (
-    <g stroke={color} opacity={dashed ? 0.82 : 1}>
+    <g className={highlight ? 'plot-highlight-ray' : undefined} data-highlight-target={highlight} stroke={color} opacity={dashed ? 0.82 : 1}>
       <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={width} strokeDasharray={dashed ? '7 5' : undefined} />
       {arrow && !dashed && Math.hypot(x2 - x1, y2 - y1) > 27 && (
         <path d="M-5-4 3 0-5 4" transform={`translate(${arrowX} ${arrowY}) rotate(${direction})`} fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -62,21 +63,21 @@ function Ray({ from, to, color = COLORS.mint, dashed = false, arrow = true, widt
   )
 }
 
-function Axis() {
+function Axis({ highlight }) {
   return (
-    <g className="plot-axis">
+    <g className="plot-axis" data-highlight-target={highlight}>
       <path d={`M17 ${Y}H639`} />
       <text x={632} y={Y + 20} textAnchor="end">optická osa</text>
     </g>
   )
 }
 
-function ArrowObject({ x, y, label, image = false, virtual = false, labelSide = 0 }) {
+function ArrowObject({ x, y, label, image = false, virtual = false, labelSide = 0, highlight }) {
   const color = image ? COLORS.image : '#e9f3f8'
   const direction = y > Y ? -1 : 1
 
   return (
-    <g stroke={color} strokeLinejoin="round">
+    <g className={highlight ? 'plot-highlight-image' : undefined} data-highlight-target={highlight} stroke={color} strokeLinejoin="round">
       <line x1={x} x2={x} y1={Y} y2={y} strokeWidth="3.5" strokeDasharray={virtual ? '5 4' : undefined} />
       <path d={`M${x - 6} ${y + 10 * direction}L${x} ${y}l6 ${10 * direction}Z`} fill={virtual ? '#102331' : color} strokeWidth="2" />
       <text className="plot-label" stroke="none" fill={color} x={x + labelSide * 7} y={y - 14 * direction} textAnchor={labelSide === 0 ? 'middle' : labelSide > 0 ? 'start' : 'end'}>{label}</text>
@@ -84,11 +85,21 @@ function ArrowObject({ x, y, label, image = false, virtual = false, labelSide = 
   )
 }
 
-function Marker({ x, label }) {
+function Marker({ x, label, highlight }) {
   return (
-    <g className="plot-marker">
+    <g className="plot-marker" data-highlight-target={highlight}>
+      {highlight && <circle className="plot-highlight-ring" cx={x} cy={Y} r="11" />}
       <circle cx={x} cy={Y} r="4" />
       <text x={x} y={Y + 23} textAnchor="middle">{label}</text>
+    </g>
+  )
+}
+
+function HighlightAngle({ origin, arcSegment, highlight }) {
+  return (
+    <g className="plot-highlight-angle" data-highlight-target={highlight}>
+      <path d={`M${origin.join(' ')}L${arcSegment}Z`} />
+      <path d={`M${arcSegment}`} />
     </g>
   )
 }
@@ -135,7 +146,7 @@ function visibleRayEnd([x, y], directionX, slope) {
   return [x + run * directionX, y + run * directionY]
 }
 
-export function FocalDiagram({ type, distance, focalLength, result, label }) {
+export function FocalDiagram({ type, distance, focalLength, result, label, highlight }) {
   const reflected = type === 'concave' || type === 'convex'
   const direction = reflected ? -1 : 1
   const objectTip = point(-distance, OBJECT_HEIGHT)
@@ -143,6 +154,8 @@ export function FocalDiagram({ type, distance, focalLength, result, label }) {
   const visibleImage = result.kind !== 'infinity' && imageFits(result, reflected)
   const rays = principalRays(distance, focalLength).filter((ray) => Math.abs(ray.height) <= APERTURE_HEIGHT)
   const focus = Math.abs(focalLength)
+  const focusHighlight = highlight === 'focus' ? highlight : undefined
+  const imageHighlight = highlight === `${result.kind}-image` ? highlight : undefined
   const objectLabelSide = visibleImage && result.height > 0 && Math.abs(imageTip[0] - objectTip[0]) < 83
     ? Math.sign(objectTip[0] - imageTip[0]) : 0
 
@@ -150,7 +163,7 @@ export function FocalDiagram({ type, distance, focalLength, result, label }) {
     <Plot label={label}>
       {(clip) => (
         <>
-          <Axis />
+          <Axis highlight={highlight === 'axis' ? highlight : undefined} />
           <Optic type={type} />
           <g clipPath={`url(#${clip})`}>
             {rays.map(({ kind, height, slope }) => {
@@ -172,20 +185,23 @@ export function FocalDiagram({ type, distance, focalLength, result, label }) {
           </g>
           {reflected ? (
             <>
-              <Marker x={point(-focalLength, 0)[0]} label="F" />
-              <Marker x={point(-2 * focalLength, 0)[0]} label="S" />
-              <Marker x={X} label="V" />
+              <Marker x={point(-focalLength, 0)[0]} label="F" highlight={focusHighlight} />
+              <Marker x={point(-2 * focalLength, 0)[0]} label="S" highlight={highlight === 'center-curvature' ? highlight : undefined} />
+              <Marker x={X} label="V" highlight={highlight === 'vertex' ? highlight : undefined} />
             </>
           ) : (
             <>
-              <Marker x={point(-focus, 0)[0]} label="F" />
-              <Marker x={point(focus, 0)[0]} label="F" />
+              <Marker x={point(-focus, 0)[0]} label="F" highlight={focusHighlight} />
+              <Marker x={point(focus, 0)[0]} label="F" highlight={focusHighlight} />
               <Marker x={point(-2 * focus, 0)[0]} label="2F" />
               <Marker x={point(2 * focus, 0)[0]} label="2F" />
             </>
           )}
           <ArrowObject x={objectTip[0]} y={objectTip[1]} label="Předmět" labelSide={objectLabelSide} />
-          {visibleImage && <ArrowObject x={imageTip[0]} y={imageTip[1]} label="Obraz" image virtual={result.kind === 'virtual'} labelSide={-objectLabelSide} />}
+          {visibleImage && (
+            <ArrowObject x={imageTip[0]} y={imageTip[1]} label="Obraz" image virtual={result.kind === 'virtual'}
+              labelSide={-objectLabelSide} highlight={imageHighlight} />
+          )}
           {result.kind === 'infinity' && <text x="632" y="311" textAnchor="end" className="plot-message">Paprsky jsou rovnoběžné</text>}
           {result.kind !== 'infinity' && !visibleImage && <text x="632" y="311" textAnchor="end" className="plot-message">Obraz je mimo nákres</text>}
         </>
@@ -203,7 +219,7 @@ function Eye({ x, y, seen = true }) {
   )
 }
 
-export function PlaneDiagram({ distance, result, label }) {
+export function PlaneDiagram({ distance, result, label, highlight }) {
   const objectHeight = OBJECT_HEIGHT
   const objectTip = point(-distance, objectHeight)
   const imageTip = point(result.imageDistance, result.imageHeight)
@@ -217,6 +233,7 @@ export function PlaneDiagram({ distance, result, label }) {
   const angle = angleRadians(result.angle)
   const angleX = X - arcRadius * Math.cos(angle)
   const angleY = arcRadius * Math.sin(angle)
+  const reflectedArc = `${X - arcRadius} ${hit[1]}A${arcRadius} ${arcRadius} 0 0 0 ${angleX} ${hit[1] + angleY}`
 
   return (
     <Plot label={label}>
@@ -224,7 +241,8 @@ export function PlaneDiagram({ distance, result, label }) {
         <>
           <Axis />
           <Optic type="plane" />
-          <path className="plot-normal" d={`M${X - 58} ${hit[1]}h112`} />
+          <path className="plot-normal" d={`M${X - 58} ${hit[1]}h112`} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
+          {highlight === 'reflection-angle' && <HighlightAngle origin={hit} arcSegment={reflectedArc} highlight={highlight} />}
           <g clipPath={`url(#${clip})`}>
             <Ray from={objectTip} to={hit} />
             <Ray from={hit} to={eye} />
@@ -237,14 +255,14 @@ export function PlaneDiagram({ distance, result, label }) {
           <Eye x={eye[0]} y={eye[1]} />
           <text className="plot-label" x={eye[0]} y={eye[1] + 30} textAnchor="middle">Oko</text>
           <ArrowObject x={objectTip[0]} y={objectTip[1]} label="Předmět" />
-          <ArrowObject x={imageTip[0]} y={imageTip[1]} label="Obraz" image virtual />
+          <ArrowObject x={imageTip[0]} y={imageTip[1]} label="Obraz" image virtual highlight={highlight === 'virtual-image' ? highlight : undefined} />
         </>
       )}
     </Plot>
   )
 }
 
-export function RefractionDiagram({ angle, input, output, result, label }) {
+export function RefractionDiagram({ angle, input, output, result, label, highlight }) {
   const origin = [X, Y]
   const incidence = angleRadians(angle)
   const incoming = [X - 144 * Math.sin(incidence), Y - 144 * Math.cos(incidence)]
@@ -255,24 +273,42 @@ export function RefractionDiagram({ angle, input, output, result, label }) {
   const outgoingRadius = reflected ? radius : 41
   const incidentArc = [X - radius * Math.sin(incidence), Y - radius * Math.cos(incidence)]
   const outgoingArc = [X + outgoingRadius * Math.sin(outgoingAngle), Y + outgoingRadius * Math.cos(outgoingAngle) * (reflected ? -1 : 1)]
+  const incidentArcSegment = `${X} ${Y - radius}A${radius} ${radius} 0 0 0 ${incidentArc.join(' ')}`
+  const outgoingArcSegment = `${X} ${Y + (reflected ? -outgoingRadius : outgoingRadius)}A${outgoingRadius} ${outgoingRadius} 0 0 ${reflected ? 1 : 0} ${outgoingArc.join(' ')}`
+  const criticalHighlight = highlight === 'critical-angle' && result.kind === 'critical'
+  const refractionHighlight = highlight === 'refraction-angle' && !reflected && outgoingAngle > 0
+  const rayHighlight = highlight === 'total-reflection' && reflected
+  const outgoingLabelX = X + (outgoingRadius + 15) * Math.sin(outgoingAngle / 2) + 3
 
   return (
     <Plot label={label}>
       {() => (
         <>
           <rect x="0" y={Y} width={WIDTH} height={HEIGHT - Y} fill="#38666e" opacity=".23" />
-          <path className="plot-boundary" d={`M17 ${Y}H639`} />
-          <path className="plot-normal" d={`M${X} 30V328`} />
+          <path className="plot-boundary" d={`M17 ${Y}H639`} data-highlight-target={highlight === 'boundary' ? highlight : undefined} />
+          <path className="plot-normal" d={`M${X} 30V328`} data-highlight-target={highlight === 'normal' ? highlight : undefined} />
           <text className="plot-label" x={X + 13} y="47">Kolmice</text>
           <text className="plot-label" x="28" y={Y - 15}>{input.label}</text>
           <text className="plot-label" x="28" y={Y + 30}>{output.label}</text>
           <text className="plot-label" x="628" y={Y - 15} textAnchor="end">Rozhraní</text>
+          {(criticalHighlight || refractionHighlight) && (
+            <HighlightAngle origin={origin} arcSegment={criticalHighlight ? incidentArcSegment : outgoingArcSegment} highlight={highlight} />
+          )}
           <Ray from={incoming} to={origin} />
-          <Ray from={origin} to={outgoing} color={COLORS.yellow} />
-          <path d={`M${X} ${Y - radius}A${radius} ${radius} 0 0 0 ${incidentArc.join(' ')}`} fill="none" stroke={COLORS.mint} strokeWidth="1.5" />
-          <path d={`M${X} ${Y + (reflected ? -outgoingRadius : outgoingRadius)}A${outgoingRadius} ${outgoingRadius} 0 0 ${reflected ? 1 : 0} ${outgoingArc.join(' ')}`} fill="none" stroke={COLORS.yellow} strokeWidth="1.5" />
-          {angle >= 12 && <text className="plot-angle" x={X - 67 * Math.sin(incidence / 2)} y={Y - 67 * Math.cos(incidence / 2)} fill={COLORS.mint} textAnchor="end">α</text>}
-          {outgoingAngle >= angleRadians(12) && <text className="plot-angle" x={X + (outgoingRadius + 15) * Math.sin(outgoingAngle / 2) + 3} y={Y + (outgoingRadius + 15) * Math.cos(outgoingAngle / 2) * (reflected ? -1 : 1)} fill={COLORS.yellow}>{reflected ? 'α′' : 'β'}</text>}
+          <Ray from={origin} to={outgoing} color={COLORS.yellow} highlight={rayHighlight ? highlight : undefined} />
+          <path d={`M${incidentArcSegment}`} fill="none" stroke={COLORS.mint} strokeWidth="1.5" />
+          <path d={`M${outgoingArcSegment}`} fill="none" stroke={COLORS.yellow} strokeWidth="1.5" />
+          {(angle >= 12 || criticalHighlight) && (
+            <text className={criticalHighlight ? 'plot-angle plot-highlight-angle-label' : 'plot-angle'}
+              x={X - 67 * Math.sin(incidence / 2)} y={Y - 67 * Math.cos(incidence / 2)} fill={COLORS.mint} textAnchor="end">α</text>
+          )}
+          {(refractionHighlight || outgoingAngle >= angleRadians(12)) && (
+            <text className={refractionHighlight ? 'plot-angle plot-highlight-angle-label' : 'plot-angle'}
+              x={refractionHighlight ? Math.max(X + 16, outgoingLabelX) : outgoingLabelX}
+              y={Y + (outgoingRadius + 15) * Math.cos(outgoingAngle / 2) * (reflected ? -1 : 1)} fill={COLORS.yellow}>
+              {reflected ? 'α′' : 'β'}
+            </text>
+          )}
           <circle cx={X} cy={Y} r="4" fill="#eff9fb" />
         </>
       )}
@@ -280,7 +316,7 @@ export function RefractionDiagram({ angle, input, output, result, label }) {
   )
 }
 
-export function PeriscopeDiagram({ tilt, result, label }) {
+export function PeriscopeDiagram({ tilt, result, label, highlight }) {
   const mirrorX = 327
   const topY = 102
   const bottomY = 262
@@ -299,17 +335,17 @@ export function PeriscopeDiagram({ tilt, result, label }) {
           <path className="periscope-body" d={`M205 71H359V231H${exitX}V292H295V133H205Z`} />
           <text className="plot-label" x="204" y="53">Vstup světla</text>
           <g className="plot-optic" transform={`translate(${mirrorX} ${topY}) rotate(45)`}>
-            <path d="M-29 0H29" />
+            <path d="M-29 0H29" data-highlight-target={highlight === 'upper-mirror' ? highlight : undefined} />
             <path d="M-29 5H29" className="mirror-back" />
           </g>
           <g className="plot-optic" transform={`translate(${mirrorX} ${bottomY}) rotate(${45 + tilt})`}>
-            <path d="M-29 0H29" />
+            <path d="M-29 0H29" data-highlight-target={highlight === 'lower-mirror' ? highlight : undefined} />
             <path d="M-29 5H29" className="mirror-back" />
           </g>
           <g clipPath={`url(#${clip})`}>
             <Ray from={[88, topY]} to={[mirrorX, topY]} />
             <Ray from={[mirrorX, topY]} to={[mirrorX, bottomY]} />
-            <Ray from={[mirrorX, bottomY]} to={end} color={COLORS.yellow} />
+            <Ray from={[mirrorX, bottomY]} to={end} color={COLORS.yellow} highlight={highlight === 'outgoing-ray' ? highlight : undefined} />
           </g>
           <g className="plot-target" transform={`translate(88 ${topY})`}>
             <path d="M-23 19H28L17 32H-13Z M-6 19V-18L17 10H-6" />
